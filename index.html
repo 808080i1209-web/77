@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>바람의 나라 픽셀 클래식</title>
+    <!-- Tailwind CSS 및 폰트 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DungGeunMo&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'DungGeunMo', monospace;
+            background-color: #121214;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        canvas {
+            image-rendering: pixelated;
+        }
+        /* 바람의나라 특유의 스크롤바 느낌 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e1e24;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4a4a5a;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-start min-h-screen p-2 md:p-6 text-white overflow-x-hidden">
+
+    <!-- 게임 타이틀 및 상태 정보 -->
+    <div class="w-full max-w-4xl text-center mb-2">
+        <h1 class="text-2xl md:text-4xl text-yellow-500 font-bold tracking-widest drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">
+            바람의 나라 : 픽셀 클래식
+        </h1>
+        <p class="text-xs md:text-sm text-gray-400 mt-1">도토리를 주워 왈숙이에게 팔고, 화염주를 배워보세요!</p>
+    </div>
+
+    <!-- 메인 레이아웃 구역 -->
+    <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
+        
+        <!-- 왼쪽 캐릭터 능력치창 (PC/태블릿용) -->
+        <div class="bg-[#1c1c22] border-4 border-[#3e3e4a] p-4 rounded-lg flex flex-col gap-3 shadow-2xl lg:col-span-1">
+            <div class="border-b-2 border-gray-700 pb-2 flex justify-between items-center">
+                <span class="text-yellow-400 text-lg">신수: 주작</span>
+                <span id="ui-level" class="text-green-400 font-bold">LV. 1</span>
+            </div>
+            
+            <!-- 체력바 (빨간색) -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span>체력 (HP)</span>
+                    <span id="ui-hp-text">100 / 100</span>
+                </div>
+                <div class="w-full bg-gray-800 h-4 rounded overflow-hidden border border-gray-600">
+                    <div id="ui-hp-bar" class="bg-red-600 h-full transition-all duration-100" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- 마력바 (파란색) -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span>마력 (MP)</span>
+                    <span id="ui-mp-text">50 / 50</span>
+                </div>
+                <div class="w-full bg-gray-800 h-4 rounded overflow-hidden border border-gray-600">
+                    <div id="ui-mp-bar" class="bg-blue-600 h-full transition-all duration-100" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- 경험치바 (초록색) -->
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span>경험치 (EXP)</span>
+                    <span id="ui-exp-percent">0%</span>
+                </div>
+                <div class="w-full bg-gray-800 h-3 rounded overflow-hidden border border-gray-600">
+                    <div id="ui-exp-bar" class="bg-green-500 h-full transition-all duration-100" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-sm mt-2 border-t border-gray-700 pt-2 text-gray-300">
+                <div>금전: <span id="ui-gold" class="text-yellow-400 font-bold">0</span> 전</div>
+                <div>도토리: <span id="ui-acorn" class="text-orange-300 font-bold">0</span> 개</div>
+                <div class="col-span-2">공격력: <span class="text-red-400">12 ~ 18</span></div>
+                <div class="col-span-2">스킬: <span class="text-orange-400">화염주 (X)</span></div>
+            </div>
+        </div>
+
+        <!-- 중앙 게임 뷰포트 (Canvas) -->
+        <div class="lg:col-span-3 flex flex-col items-center">
+            <div class="relative bg-black border-4 border-[#5e4e3e] rounded-lg overflow-hidden shadow-2xl w-full" style="aspect-ratio: 4/3; max-height: 480px;">
+                <!-- 캔버스 실체 -->
+                <canvas id="gameCanvas" class="w-full h-full block bg-[#334c1b]"></canvas>
+
+                <!-- 왈숙네 상점 대화창 모달 (상호작용 시 나타남) -->
+                <div id="shop-modal" class="absolute inset-x-4 bottom-4 bg-[#1a1310] border-4 border-[#be9060] p-4 rounded-lg flex flex-col gap-2 hidden z-10">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 bg-yellow-900 border border-yellow-600 rounded flex items-center justify-center text-2xl">👩</div>
+                        <div>
+                            <h3 class="text-yellow-400 font-bold text-sm md:text-base">주막 왈숙이</h3>
+                            <p class="text-xs md:text-sm text-gray-300">"아이고, 귀한 도토리를 가져왔구만! 1개당 10전에 사겠네."</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 justify-end mt-2">
+                        <button onclick="sellAcorns()" class="bg-yellow-600 hover:bg-yellow-500 text-black font-bold px-3 py-1 rounded text-xs md:text-sm transition-colors">
+                            도토리 전부 팔기
+                        </button>
+                        <button onclick="closeShop()" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded text-xs md:text-sm transition-colors">
+                            닫기
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 하단 튜토리얼 및 조작 안내 -->
+            <div class="w-full bg-[#1c1c22] border-2 border-gray-700 rounded-lg p-3 mt-3 text-xs md:text-sm text-gray-300 grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div>
+                    <h4 class="text-yellow-500 font-bold mb-1">🎮 PC 조작 방법</h4>
+                    <p>• 이동: <span class="text-white font-bold bg-gray-800 px-1 rounded">방향키 (↑, ↓, ←, →)</span> 또는 <span class="text-white font-bold bg-gray-800 px-1 rounded">WASD</span></p>
+                    <p>• 일반 공격 (목도 휘두르기): <span class="text-white font-bold bg-gray-800 px-1 rounded">Space</span></p>
+                    <p>• 도토리 줍기: <span class="text-white font-bold bg-gray-800 px-1 rounded">Z</span> 또는 <span class="text-white font-bold bg-gray-800 px-1 rounded">G</span></p>
+                    <p>• 신수 마법 (화염주): <span class="text-white font-bold bg-gray-800 px-1 rounded">X</span> (마력 15 소모)</p>
+                </div>
+                <div>
+                    <h4 class="text-green-500 font-bold mb-1">💡 팁 & 목표</h4>
+                    <p>• 맵 위쪽 노란 천막 주변에 있는 <strong class="text-yellow-400">왈숙네 NPC</strong>에게 다가가면 상점이 열립니다.</p>
+                    <p>• 사냥터에 돌아다니는 <span class="text-amber-500">다람쥐</span>와 <span class="text-slate-300">토끼</span>를 사냥하세요.</p>
+                    <p>• 몬스터에게 맞으면 체력이 다치며, 가만히 서있으면 체력과 마력이 서서히 회복됩니다.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 모바일 가상 조작 키패드 (모바일 화면에서만 중요하게 표시) -->
+    <div class="w-full max-w-4xl mt-4 grid grid-cols-2 gap-4 lg:hidden">
+        <!-- 방향키 패드 -->
+        <div class="flex justify-center items-center bg-[#1c1c22] p-2 rounded-xl border border-gray-700 relative h-36">
+            <button id="btn-up" class="absolute top-1 w-12 h-12 bg-gray-700 active:bg-yellow-600 rounded-lg flex items-center justify-center font-bold text-xl text-white">▲</button>
+            <button id="btn-left" class="absolute left-1 w-12 h-12 bg-gray-700 active:bg-yellow-600 rounded-lg flex items-center justify-center font-bold text-xl text-white">◀</button>
+            <button id="btn-down" class="absolute bottom-1 w-12 h-12 bg-gray-700 active:bg-yellow-600 rounded-lg flex items-center justify-center font-bold text-xl text-white">▼</button>
+            <button id="btn-right" class="absolute right-1 w-12 h-12 bg-gray-700 active:bg-yellow-600 rounded-lg flex items-center justify-center font-bold text-xl text-white">▶</button>
+            <div class="w-8 h-8 rounded-full bg-gray-900 border border-gray-600"></div>
+        </div>
+        <!-- 액션 버튼들 -->
+        <div class="grid grid-cols-2 gap-2 bg-[#1c1c22] p-2 rounded-xl border border-gray-700 h-36 items-center">
+            <button id="btn-attack" class="h-14 bg-red-800 active:bg-red-600 rounded-lg font-bold text-sm text-white border-b-4 border-red-950 flex flex-col justify-center items-center">
+                <span>공격</span><span class="text-[10px] text-gray-300">(Space)</span>
+            </button>
+            <button id="btn-magic" class="h-14 bg-blue-800 active:bg-blue-600 rounded-lg font-bold text-sm text-white border-b-4 border-blue-950 flex flex-col justify-center items-center">
+                <span>화염주</span><span class="text-[10px] text-gray-300">(X)</span>
+            </button>
+            <button id="btn-pickup" class="col-span-2 h-12 bg-yellow-700 active:bg-yellow-500 text-black font-bold text-sm rounded-lg border-b-4 border-yellow-900 flex justify-center items-center gap-1">
+                🎒 <span>아이템 줍기</span> <span class="text-[10px] text-gray-800 font-normal">(Z)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 간단한 푸터 게임 로그창 -->
+    <div class="w-full max-w-4xl bg-black border-2 border-gray-800 rounded-lg p-2 mt-4 text-xs h-24 overflow-y-auto" id="log-box">
+        <div class="text-green-400">[알림] 바람의 나라 픽셀 클래식에 접속했습니다.</div>
+        <div class="text-yellow-400">[알림] 다람쥐를 잡고 도토리를 주워 왈숙이에게 가보세요!</div>
+    </div>
+
+    <!-- 스크립트 파트: 게임 핵심 로직 -->
+    <script>
+        // --- 1. 오디오 합성기 (8비트 복고풍 사운드 재생) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (!audioCtx) return;
+            // 브라우저 인터랙션 제한 우회
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'swing') { // 칼 휘두르기
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.15);
+            } 
+            else if (type === 'hit') { // 타격 성공
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime + 0.05);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.12);
+            }
+            else if (type === 'magic') { // 화염주 시전
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            }
+            else if (type === 'pickup') { // 도토리 줍기
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(900, audioCtx.currentTime + 0.08);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.2);
+            }
+            else if (type === 'levelup') { // 레벨업 멜로디
+                const notes = [261.63, 329.63, 392.00, 523.25]; // C E G C
+                notes.forEach((freq, idx) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.type = 'square';
+                    o.frequency.setValueAtTime(freq, audioCtx.currentTime + idx * 0.12);
+                    g.gain.setValueAtTime(0.15, audioCtx.currentTime + idx * 0.12);
+                    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + idx * 0.12 + 0.2);
+                    o.start(audioCtx.currentTime + idx * 0.12);
+                    o.stop(audioCtx.currentTime + idx * 0.12 + 0.2);
+                });
+            }
+        }
+
+        // --- 2. 게임 설정 및 초기화 ---
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // 픽셀 맵 고유 크기 및 타일 설정
+        const TILE_SIZE = 32;
+        const MAP_TILES_X = 40; // 가로 40타일 넓은 맵
+        const MAP_TILES_Y = 40; // 세로 40타일
+        const MAP_WIDTH = MAP_TILES_X * TILE_SIZE;
+        const MAP_HEIGHT = MAP_TILES_Y * TILE_SIZE;
+
+        // 캔버스 크기 조정 (가상 뷰포트 크기를 유지하며 화면에 맞춤)
+        function resizeCanvas() {
+            canvas.width = 640;
+            canvas.height = 480;
+        }
+        resizeCanvas();
+
+        // --- 3. 시스템 상태 ---
+        const gameState = {
+            player: {
+                x: MAP_WIDTH / 2,
+                y: MAP_HEIGHT / 2,
+                speed: 3,
+                size: 32,
+                dir: 0, // 0:아래, 1:위, 2:왼쪽, 3:오른쪽
+                animFrame: 0,
+                animTimer: 0,
+                isMoving: false,
+                hp: 100,
+                maxHp: 100,
+                mp: 50,
+                maxMp: 50,
+                level: 1,
+                exp: 0,
+                maxExp: 100,
+                gold: 0,
+                acorns: 0,
+                attackCooldown: 0,
+                isAttacking: false,
+                attackAnimTimer: 0,
+                regenTimer: 0
+            },
+            monsters: [],
+            items: [],
+            projectiles: [],
+            particles: [],
+            npc: {
+                x: MAP_WIDTH / 2,
+                y: MAP_HEIGHT / 2 - 400, // 맵 상단 왈숙이 위치
+                width: 32,
+                height: 48,
+                name: "주막 왈숙네"
+            },
+            keys: {},
+            touchControls: {
+                up: false, left: false, down: false, right: false
+            }
+        };
+
+        // --- 4. 픽셀 아트 수동 생성기 (임시 스프라이트 렌더링) ---
+        // 이미지를 로드하는 대신 Canvas API로 옛날 픽셀아트 느낌의 레트로한 형태를 직접 그립니다.
+        function drawPixelPlayer(ctx, x, y, dir, animFrame, isAttacking) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // [몸체/초보자 옷]
+            ctx.fillStyle = "#3a4f7c"; // 파란색 한복느낌 도포
+            ctx.fillRect(4, 12, 24, 16);
+
+            // 팔 움직임 / 공격 모션
+            ctx.fillStyle = "#e5c1a1"; // 살구색 피부
+            if (isAttacking) {
+                ctx.fillStyle = "#ffffff"; // 흰색 무기 궤적
+                if (dir === 0) { // 아래
+                    ctx.fillRect(12, 26, 8, 12); // 칼
+                    ctx.fillStyle = "#e5c1a1"; ctx.fillRect(10, 24, 12, 6); // 손
+                } else if (dir === 1) { // 위
+                    ctx.fillRect(12, -8, 8, 12);
+                    ctx.fillStyle = "#e5c1a1"; ctx.fillRect(10, 2, 12, 6);
+                } else if (dir === 2) { // 왼쪽
+                    ctx.fillRect(-8, 14, 12, 8);
+                    ctx.fillStyle = "#e5c1a1"; ctx.fillRect(2, 12, 6, 12);
+                } else if (dir === 3) { // 오른쪽
+                    ctx.fillRect(28, 14, 12, 8);
+                    ctx.fillStyle = "#e5c1a1"; ctx.fillRect(24, 12, 6, 12);
+                }
+            } else {
+                // 평소 팔
+                ctx.fillStyle = "#e5c1a1";
+                const walkCycle = Math.floor(animFrame) % 2;
+                ctx.fillRect(2, 16 + (walkCycle * 2), 4, 6);
+                ctx.fillRect(26, 16 + ((1 - walkCycle) * 2), 4, 6);
+            }
+
+            // [머리]
+            ctx.fillStyle = "#e5c1a1"; // 피부
+            ctx.fillRect(8, 2, 16, 12);
+
+            // [머리카락] - 바람의 나라 클래식 더벅머리 느낌
+            ctx.fillStyle = "#332211"; // 짙은 갈색 머리
+            ctx.fillRect(6, 0, 20, 5);
+            ctx.fillRect(6, 3, 4, 6);
+            ctx.fillRect(22, 3, 4, 6);
+
+            // [얼굴 방향 디테일 (눈)]
+            ctx.fillStyle = "#000000";
+            if (dir === 0) { // 아래
+                ctx.fillRect(11, 7, 2, 2);
+                ctx.fillRect(19, 7, 2, 2);
+            } else if (dir === 2) { // 왼쪽
+                ctx.fillRect(9, 7, 2, 2);
+            } else if (dir === 3) { // 오른쪽
+                ctx.fillRect(21, 7, 2, 2);
+            }
+
+            // [다리/신발]
+            ctx.fillStyle = "#1e1e1e";
+            ctx.fillRect(6, 28, 8, 4);
+            ctx.fillRect(18, 28, 8, 4);
+
+            ctx.restore();
+        }
+
+        // 다람쥐(몬스터) 그리기
+        function drawPixelSquirrel(ctx, x, y, hurt) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 몸통 (갈색 픽셀)
+            ctx.fillStyle = hurt ? "#ff5555" : "#8a5229";
+            ctx.fillRect(4, 10, 24, 16);
+            // 줄무늬
+            ctx.fillStyle = "#3d200a";
+            ctx.fillRect(10, 10, 3, 16);
+            ctx.fillRect(18, 10, 3, 16);
+
+            // 머리
+            ctx.fillStyle = hurt ? "#ff8888" : "#a66d42";
+            ctx.fillRect(14, 4, 12, 10);
+            // 귀
+            ctx.fillStyle = "#8a5229";
+            ctx.fillRect(15, 1, 3, 3);
+            ctx.fillRect(22, 1, 3, 3);
+
+            // 꼬리
+            ctx.fillStyle = "#5c3314";
+            ctx.fillRect(2, 6, 4, 10);
+
+            // 눈
+            ctx.fillStyle = "#000";
+            ctx.fillRect(22, 6, 2, 2);
+
+            ctx.restore();
+        }
+
+        // 토끼(몬스터) 그리기
+        function drawPixelRabbit(ctx, x, y, hurt) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 몸통
+            ctx.fillStyle = hurt ? "#ff5555" : "#e2e2e7";
+            ctx.fillRect(6, 12, 20, 14);
+
+            // 머리
+            ctx.fillRect(12, 4, 12, 10);
+
+            // 긴 귀
+            ctx.fillStyle = hurt ? "#ff8888" : "#f1c4ca"; // 귓속 핑크색
+            ctx.fillRect(14, -2, 3, 6);
+            ctx.fillRect(20, -2, 3, 6);
+            ctx.fillStyle = hurt ? "#ff5555" : "#e2e2e7";
+            ctx.fillRect(13, -2, 1, 6);
+            ctx.fillRect(17, -2, 1, 6);
+            ctx.fillRect(19, -2, 1, 6);
+            ctx.fillRect(23, -2, 1, 6);
+
+            // 빨간 눈
+            ctx.fillStyle = "#ff0000";
+            ctx.fillRect(20, 6, 2, 2);
+
+            ctx.restore();
+        }
+
+        // 도토리 그리기
+        function drawPixelAcorn(ctx, x, y) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 도토리 뚜껑 (짙은 갈색)
+            ctx.fillStyle = "#4a2c11";
+            ctx.fillRect(8, 6, 16, 4);
+            ctx.fillRect(10, 4, 12, 2);
+            ctx.fillRect(15, 2, 2, 2); // 꼭지
+
+            // 알맹이 (밝은 갈색)
+            ctx.fillStyle = "#b58045";
+            ctx.fillRect(10, 10, 12, 8);
+            ctx.fillRect(12, 18, 8, 4);
+            ctx.fillRect(14, 22, 4, 2);
+
+            ctx.restore();
+        }
+
+        // 왈숙이 렌더링
+        function drawPixelNPC(ctx, x, y) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 한복 치마 (붉은색)
+            ctx.fillStyle = "#b22222";
+            ctx.fillRect(2, 16, 28, 30);
+
+            // 저고리 (노란색 + 녹색 고름)
+            ctx.fillStyle = "#ffd700";
+            ctx.fillRect(4, 6, 24, 10);
+            ctx.fillStyle = "#228b22"; // 옷고름
+            ctx.fillRect(14, 10, 4, 12);
+
+            // 머리 (가체머리 스타일)
+            ctx.fillStyle = "#111111";
+            ctx.fillRect(4, -8, 24, 14); // 가체 머리 볼륨
+            ctx.fillStyle = "#ffe4c4"; // 얼굴 피부색
+            ctx.fillRect(8, 0, 16, 10);
+            
+            // 눈, 입
+            ctx.fillStyle = "#111";
+            ctx.fillRect(11, 4, 2, 2);
+            ctx.fillRect(19, 4, 2, 2);
+            ctx.fillStyle = "#d32f2f";
+            ctx.fillRect(14, 7, 4, 1);
+
+            // 비녀
+            ctx.fillStyle = "#cfb53b";
+            ctx.fillRect(1, -2, 3, 3);
+            ctx.fillRect(28, -2, 3, 3);
+
+            ctx.restore();
+        }
+
+        // --- 5. 초기 개체 스폰 ---
+        // 몬스터 생성 함수
+        function spawnMonster(type) {
+            const types = {
+                squirrel: { name: "다람쥐", hp: 30, maxHp: 30, speed: 1.0, color: "brown" },
+                rabbit: { name: "토끼", hp: 50, maxHp: 50, speed: 0.8, color: "white" }
+            };
+            const t = types[type];
+            
+            // 주막 왈숙네 근처를 제외한 전체 맵 영역에서 무작위 스폰
+            let mx, my;
+            do {
+                mx = Math.random() * (MAP_WIDTH - 64) + 32;
+                my = Math.random() * (MAP_HEIGHT - 64) + 32;
+            } while (Math.abs(my - gameState.npc.y) < 200 && Math.abs(mx - gameState.npc.x) < 200);
+
+            gameState.monsters.push({
+                x: mx,
+                y: my,
+                width: 32,
+                height: 32,
+                type: type,
+                name: t.name,
+                hp: t.hp,
+                maxHp: t.maxHp,
+                speed: t.speed,
+                hurtTimer: 0,
+                moveTimer: Math.random() * 60,
+                dx: 0,
+                dy: 0,
+                isDead: false
+            });
+        }
+
+        // 맵 시작시 적군 소환
+        for (let i = 0; i < 20; i++) spawnMonster("squirrel");
+        for (let i = 0; i < 10; i++) spawnMonster("rabbit");
+
+        // --- 6. 입력 처리 장치 ---
+        // 키보드 리스너
+        window.addEventListener("keydown", (e) => {
+            gameState.keys[e.key.toLowerCase()] = true;
+            
+            // 기본 기능 키 작동(스크롤 등) 방지
+            if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "x", "z", "g"].includes(e.key.toLowerCase())) {
+                e.preventDefault();
+            }
+
+            // 단발성 행동 (공격, 줍기 등)
+            if (e.key === " " || e.code === "Space") {
+                triggerAttack();
+            }
+            if (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "g") {
+                triggerPickup();
+            }
+            if (e.key.toLowerCase() === "x") {
+                triggerMagic();
+            }
+        });
+
+        window.addEventListener("keyup", (e) => {
+            gameState.keys[e.key.toLowerCase()] = false;
+        });
+
+        // 모바일 가상 컨트롤러 리스너
+        function setupMobileControls() {
+            const btnUp = document.getElementById("btn-up");
+            const btnDown = document.getElementById("btn-down");
+            const btnLeft = document.getElementById("btn-left");
+            const btnRight = document.getElementById("btn-right");
+            const btnAttack = document.getElementById("btn-attack");
+            const btnMagic = document.getElementById("btn-magic");
+            const btnPickup = document.getElementById("btn-pickup");
+
+            const setTouch = (dir, val) => { gameState.touchControls[dir] = val; };
+
+            // 터치 시작/종료 처리
+            btnUp.addEventListener("touchstart", (e) => { e.preventDefault(); setTouch('up', true); });
+            btnUp.addEventListener("touchend", () => setTouch('up', false));
+            btnDown.addEventListener("touchstart", (e) => { e.preventDefault(); setTouch('down', true); });
+            btnDown.addEventListener("touchend", () => setTouch('down', false));
+            btnLeft.addEventListener("touchstart", (e) => { e.preventDefault(); setTouch('left', true); });
+            btnLeft.addEventListener("touchend", () => setTouch('left', false));
+            btnRight.addEventListener("touchstart", (e) => { e.preventDefault(); setTouch('right', true); });
+            btnRight.addEventListener("touchend", () => setTouch('right', false));
+
+            // 클릭 폴백 (마우스 테스트용)
+            btnUp.addEventListener("mousedown", () => setTouch('up', true));
+            btnUp.addEventListener("mouseup", () => setTouch('up', false));
+            btnDown.addEventListener("mousedown", () => setTouch('down', true));
+            btnDown.addEventListener("mouseup", () => setTouch('down', false));
+            btnLeft.addEventListener("mousedown", () => setTouch('left', true));
+            btnLeft.addEventListener("mouseup", () => setTouch('left', false));
+            btnRight.addEventListener("mousedown", () => setTouch('right', true));
+            btnRight.addEventListener("mouseup", () => setTouch('right', false));
+
+            // 액션 버튼
+            btnAttack.addEventListener("touchstart", (e) => { e.preventDefault(); triggerAttack(); });
+            btnMagic.addEventListener("touchstart", (e) => { e.preventDefault(); triggerMagic(); });
+            btnPickup.addEventListener("touchstart", (e) => { e.preventDefault(); triggerPickup(); });
+
+            btnAttack.addEventListener("mousedown", triggerAttack);
+            btnMagic.addEventListener("mousedown", triggerMagic);
+            btnPickup.addEventListener("mousedown", triggerPickup);
+        }
+        setupMobileControls();
+
+        // 로그 메세지 추가 기능
+        function addLog(text, color = "text-white") {
+            const logBox = document.getElementById("log-box");
+            const div = document.createElement("div");
+            div.className = color;
+            div.innerText = `[전투] ${text}`;
+            logBox.appendChild(div);
+            logBox.scrollTop = logBox.scrollHeight;
+            
+            // 로그 최대 30개 제한
+            if (logBox.children.length > 30) {
+                logBox.removeChild(logBox.firstChild);
+            }
+        }
+
+        // --- 7. 액션/스킬 함수 ---
+        // 일반 공격 트리거
+        function triggerAttack() {
+            const p = gameState.player;
+            if (p.attackCooldown > 0) return;
+
+            p.isAttacking = true;
+            p.attackAnimTimer = 8; // 프레임 수 지속
+            p.attackCooldown = 20; // 다음 공격 대기 쿨타임
+
+            playSound('swing');
+
+            // 공격 판정 범위 설정 (플레이어 정면)
+            let reach = 28;
+            let rangeBox = { x: p.x, y: p.y, w: p.size, h: p.size };
+
+            if (p.dir === 0) { // 아래
+                rangeBox.y += p.size;
+                rangeBox.h = reach;
+            } else if (p.dir === 1) { // 위
+                rangeBox.y -= reach;
+                rangeBox.h = reach;
+            } else if (p.dir === 2) { // 왼쪽
+                rangeBox.x -= reach;
+                rangeBox.w = reach;
+            } else if (p.dir === 3) { // 오른쪽
+                rangeBox.x += p.size;
+                rangeBox.w = reach;
+            }
+
+            // 몬스터와 충돌 검사
+            gameState.monsters.forEach(m => {
+                if (m.isDead) return;
+                if (checkCollision(rangeBox, { x: m.x, y: m.y, w: m.width, h: m.height })) {
+                    // 데미지 계산
+                    const dmg = Math.floor(Math.random() * 7) + 12; // 12 ~ 18 데미지
+                    m.hp -= dmg;
+                    m.hurtTimer = 15; // 빨갛게 반짝이는 지속시간
+
+                    playSound('hit');
+                    addLog(`${m.name}에게 ${dmg}의 피해를 입혔습니다.`, "text-amber-200");
+                    
+                    // 파티클 생성
+                    createDamageParticle(m.x + 16, m.y, dmg, "yellow");
+
+                    // 몬스터 처치 시
+                    if (m.hp <= 0) {
+                        m.isDead = true;
+                        const expGain = m.type === 'squirrel' ? 15 : 30;
+                        addLog(`${m.name}을 물리치고 경험치 ${expGain}을 획득했습니다!`, "text-green-300");
+                        
+                        gainExperience(expGain);
+
+                        // 도토리 또는 아이템 드롭 결정
+                        if (Math.random() < 0.8) { // 80% 확률로 도토리 드롭
+                            gameState.items.push({
+                                x: m.x,
+                                y: m.y,
+                                width: 32,
+                                height: 32,
+                                type: "acorn"
+                            });
+                        }
+                    }
+                }
+            });
+        }
+
+        // 화염주 스킬 트리거 (원거리 투사체 마법)
+        function triggerMagic() {
+            const p = gameState.player;
+            if (p.mp < 15) {
+                addLog("마력이 부족합니다! (필요 MP: 15)", "text-red-400");
+                return;
+            }
+            if (p.attackCooldown > 0) return;
+
+            p.mp -= 15;
+            p.attackCooldown = 25; // 마법 시전 후 딜레이
+
+            playSound('magic');
+            addLog("화염주를 시전하였습니다!", "text-orange-400");
+
+            // 마법 투사체 방향 벡터 결정
+            let dx = 0, dy = 0;
+            if (p.dir === 0) dy = 6;
+            else if (p.dir === 1) dy = -6;
+            else if (p.dir === 2) dx = -6;
+            else if (p.dir === 3) dx = 6;
+
+            gameState.projectiles.push({
+                x: p.x + p.size/2 - 8,
+                y: p.y + p.size/2 - 8,
+                size: 16,
+                dx: dx,
+                dy: dy,
+                damage: 35, // 주술사는 마법이 강하다!
+                life: 60 // 사거리
+            });
+
+            updateUI();
+        }
+
+        // 아이템 줍기 트리거
+        function triggerPickup() {
+            const p = gameState.player;
+            let pickupCount = 0;
+
+            gameState.items = gameState.items.filter(item => {
+                // 플레이어와의 거리 계산
+                const pCenter = { x: p.x + p.size / 2, y: p.y + p.size / 2 };
+                const iCenter = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
+                const dist = Math.hypot(pCenter.x - iCenter.x, pCenter.y - iCenter.y);
+
+                if (dist < 40) { // 주울 수 있는 사정거리
+                    if (item.type === "acorn") {
+                        p.acorns++;
+                        pickupCount++;
+                        playSound('pickup');
+                    }
+                    return false; // 필터링하여 인벤토리 획득 후 땅에서 삭제
+                }
+                return true;
+            });
+
+            if (pickupCount > 0) {
+                addLog(`도토리 ${pickupCount}개를 주웠습니다.`, "text-yellow-300");
+                createDamageParticle(p.x + 16, p.y - 10, `+${pickupCount} 도토리`, "#ffdd55");
+                updateUI();
+            }
+        }
+
+        // 경험치 획득 및 레벨업 체크
+        function gainExperience(amount) {
+            const p = gameState.player;
+            p.exp += amount;
+            if (p.exp >= p.maxExp) {
+                p.exp -= p.maxExp;
+                p.level++;
+                p.maxExp = Math.floor(p.maxExp * 1.5);
+                p.maxHp += 20;
+                p.maxMp += 10;
+                p.hp = p.maxHp;
+                p.mp = p.maxMp;
+                
+                playSound('levelup');
+                addLog(`축하합니다! 레벨 ${p.level}(으)로 상승하셨습니다!`, "text-yellow-400 font-bold");
+                createDamageParticle(p.x + 16, p.y - 20, "★ LEVEL UP! ★", "#00ff00");
+            }
+            updateUI();
+        }
+
+        // 도토리 판매 (왈숙이 상점 작용)
+        function sellAcorns() {
+            const p = gameState.player;
+            if (p.acorns <= 0) {
+                alert("가진 도토리가 없네!");
+                return;
+            }
+            const profit = p.acorns * 10;
+            p.gold += profit;
+            addLog(`왈숙이에게 도토리 ${p.acorns}개를 팔아 금전 ${profit}전을 받았습니다.`, "text-yellow-400");
+            p.acorns = 0;
+            updateUI();
+            closeShop();
+        }
+
+        function closeShop() {
+            document.getElementById("shop-modal").classList.add("hidden");
+        }
+
+        // UI 텍스트 및 가로바 동기화
+        function updateUI() {
+            const p = gameState.player;
+            document.getElementById("ui-level").innerText = `LV. ${p.level}`;
+            document.getElementById("ui-hp-text").innerText = `${p.hp} / ${p.maxHp}`;
+            document.getElementById("ui-hp-bar").style.width = `${(p.hp / p.maxHp) * 100}%`;
+            
+            document.getElementById("ui-mp-text").innerText = `${p.mp} / ${p.maxMp}`;
+            document.getElementById("ui-mp-bar").style.width = `${(p.mp / p.maxMp) * 100}%`;
+
+            const expPct = Math.min(100, Math.floor((p.exp / p.maxExp) * 100));
+            document.getElementById("ui-exp-percent").innerText = `${expPct}%`;
+            document.getElementById("ui-exp-bar").style.width = `${expPct}%`;
+
+            document.getElementById("ui-gold").innerText = p.gold;
+            document.getElementById("ui-acorn").innerText = p.acorns;
+        }
+
+        // 플로팅 텍스트 파티클 생성
+        function createDamageParticle(x, y, text, color) {
+            gameState.particles.push({
+                x: x,
+                y: y,
+                text: text,
+                color: color,
+                alpha: 1.0,
+                vy: -0.8,
+                life: 45
+            });
+        }
+
+        // 충돌박스 체크 보조함수
+        function checkCollision(r1, r2) {
+            return r1.x < r2.x + r2.w &&
+                   r1.x + r1.w > r2.x &&
+                   r1.y < r2.y + r2.h &&
+                   r1.y + r1.h > r2.y;
+        }
+
+        // --- 8. 물리 업데이트 (Game Loop) ---
+        function update() {
+            const p = gameState.player;
+
+            // 쿨타임 감소
+            if (p.attackCooldown > 0) p.attackCooldown--;
+            if (p.attackAnimTimer > 0) {
+                p.attackAnimTimer--;
+                if (p.attackAnimTimer === 0) p.isAttacking = false;
+            }
+
+            // 자연 회복 (약 3초당 HP 5, MP 8)
+            p.regenTimer++;
+            if (p.regenTimer >= 180) {
+                p.regenTimer = 0;
+                if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 5);
+                if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + 8);
+                updateUI();
+            }
+
+            // 이동 벡터 분석 (PC 키보드 + 모바일 가상 패드 융합)
+            let dx = 0;
+            let dy = 0;
+
+            if (gameState.keys["arrowup"] || gameState.keys["w"] || gameState.touchControls.up) {
+                dy = -1; p.dir = 1;
+            } else if (gameState.keys["arrowdown"] || gameState.keys["s"] || gameState.touchControls.down) {
+                dy = 1; p.dir = 0;
+            }
+
+            if (gameState.keys["arrowleft"] || gameState.keys["a"] || gameState.touchControls.left) {
+                dx = -1; p.dir = 2;
+            } else if (gameState.keys["arrowright"] || gameState.keys["d"] || gameState.touchControls.right) {
+                dx = 1; p.dir = 3;
+            }
+
+            // 대각선 이동 속도 안정화
+            if (dx !== 0 && dy !== 0) {
+                dx *= 0.7071;
+                dy *= 0.7071;
+            }
+
+            // 실제 위치 가동 및 맵 경계 제한
+            if (dx !== 0 || dy !== 0) {
+                p.x += dx * p.speed;
+                p.y += dy * p.speed;
+                p.isMoving = true;
+                p.animTimer += 0.15;
+                p.animFrame = p.animTimer;
+            } else {
+                p.isMoving = false;
+                p.animFrame = 0;
+            }
+
+            p.x = Math.max(0, Math.min(MAP_WIDTH - p.size, p.x));
+            p.y = Math.max(0, Math.min(MAP_HEIGHT - p.size, p.y));
+
+            // 몬스터 행동 및 이동
+            gameState.monsters.forEach(m => {
+                if (m.isDead) return;
+
+                if (m.hurtTimer > 0) m.hurtTimer--;
+
+                // 자유 로밍 이동 AI
+                m.moveTimer--;
+                if (m.moveTimer <= 0) {
+                    m.moveTimer = Math.random() * 120 + 60; // 1~3초 주기 결정
+                    if (Math.random() < 0.6) {
+                        // 무작위 8방향 속도 지정
+                        const angle = Math.random() * Math.PI * 2;
+                        m.dx = Math.cos(angle) * m.speed;
+                        m.dy = Math.sin(angle) * m.speed;
+                    } else {
+                        m.dx = 0; m.dy = 0; // 정지
+                    }
+                }
+
+                // 몬스터 충돌 체크 후 이동 처리
+                m.x += m.dx;
+                m.y += m.dy;
+
+                // 몬스터가 플레이어를 선제타격하는 기믹 (가까우면 추적)
+                const distToPlayer = Math.hypot((p.x + p.size/2) - (m.x + 16), (p.y + p.size/2) - (m.y + 16));
+                if (distToPlayer < 90 && m.type === 'rabbit') { // 토끼는 가벼운 선공 기믹
+                    const pAngle = Math.atan2((p.y + p.size/2) - (m.y + 16), (p.x + p.size/2) - (m.x + 16));
+                    m.dx = Math.cos(pAngle) * m.speed * 1.2;
+                    m.dy = Math.sin(pAngle) * m.speed * 1.2;
+                }
+
+                // 월드 밖 이탈 방지
+                m.x = Math.max(16, Math.min(MAP_WIDTH - 48, m.x));
+                m.y = Math.max(16, Math.min(MAP_HEIGHT - 48, m.y));
+
+                // 플레이어와 충돌 시 공격
+                if (checkCollision(
+                    { x: p.x, y: p.y, w: p.size, h: p.size },
+                    { x: m.x, y: m.y, w: m.width, h: m.height }
+                )) {
+                    // 무작위 반동 및 선타격 데미지
+                    if (Math.random() < 0.04) {
+                        const mDmg = m.type === 'squirrel' ? 3 : 6;
+                        p.hp = Math.max(0, p.hp - mDmg);
+                        createDamageParticle(p.x + p.size/2, p.y, `-${mDmg}`, "red");
+                        addLog(`${m.name}의 습격을 받아 체력 ${mDmg}이 감퇴했습니다!`, "text-red-300");
+                        updateUI();
+
+                        if (p.hp <= 0) {
+                            // 플레이어 사망 시 부활 패널티
+                            addLog("사망하셨습니다... 주막에서 다시 살아납니다.", "text-red-600 font-bold");
+                            p.hp = Math.floor(p.maxHp * 0.5);
+                            p.mp = Math.floor(p.maxMp * 0.5);
+                            p.x = MAP_WIDTH / 2;
+                            p.y = MAP_HEIGHT / 2 - 200; // 주막 부근 리스폰
+                            p.gold = Math.max(0, Math.floor(p.gold * 0.9)); // 금전 10% 증발
+                            updateUI();
+                        }
+                    }
+                }
+            });
+
+            // 죽은 몬스터 리스폰 타이머 처리
+            gameState.monsters = gameState.monsters.filter(m => {
+                if (m.isDead) {
+                    // 몬스터 개체수 유지를 위한 실시간 리스폰 호출
+                    setTimeout(() => spawnMonster(m.type), 10000); // 10초 후 자동 리스폰
+                    return false;
+                }
+                return true;
+            });
+
+            // 마법 투사체(화염주) 궤적 물리
+            gameState.projectiles.forEach(proj => {
+                proj.x += proj.dx;
+                proj.y += proj.dy;
+                proj.life--;
+
+                // 몬스터와 충돌 판정
+                gameState.monsters.forEach(m => {
+                    if (m.isDead) return;
+                    if (checkCollision(
+                        { x: proj.x, y: proj.y, w: proj.size, h: proj.size },
+                        { x: m.x, y: m.y, w: m.width, h: m.height }
+                    )) {
+                        proj.life = 0; // 마법 소멸
+                        m.hp -= proj.damage;
+                        m.hurtTimer = 15;
+                        playSound('hit');
+                        createDamageParticle(m.x + 16, m.y, `화염주! ${proj.damage}`, "#ff6600");
+                        addLog(`화염주 폭발이 ${m.name}에게 ${proj.damage}의 막강한 화염 피해를 주었습니다!`, "text-red-400");
+
+                        if (m.hp <= 0) {
+                            m.isDead = true;
+                            const expGain = m.type === 'squirrel' ? 15 : 30;
+                            gainExperience(expGain);
+                            
+                            // 도토리 드롭
+                            gameState.items.push({
+                                x: m.x, y: m.y, width: 32, height: 32, type: "acorn"
+                            });
+                        }
+                    }
+                });
+            });
+            gameState.projectiles = gameState.projectiles.filter(proj => proj.life > 0);
+
+            // 왈숙이 상점 NPC 상호작용 검사 (가까이 가면 모달창 표시)
+            const distToNPC = Math.hypot(
+                (p.x + p.size/2) - (gameState.npc.x + gameState.npc.width/2),
+                (p.y + p.size/2) - (gameState.npc.y + gameState.npc.height/2)
+            );
+            const modal = document.getElementById("shop-modal");
+            if (distToNPC < 50) {
+                modal.classList.remove("hidden");
+            } else {
+                modal.classList.add("hidden");
+            }
+
+            // 데미지 파티클 애니메이션
+            gameState.particles.forEach(pt => {
+                pt.y += pt.vy;
+                pt.life--;
+                pt.alpha = pt.life / 45;
+            });
+            gameState.particles = gameState.particles.filter(pt => pt.life > 0);
+        }
+
+        // --- 9. 렌더링 화면 설계 ---
+        function render() {
+            const p = gameState.player;
+            
+            // 카메라 시점 중심 계산 (보간 없이 고정 추적하여 픽셀 흔들림 방지)
+            const camera = {
+                x: Math.floor(p.x + p.size / 2 - canvas.width / 2),
+                y: Math.floor(p.y + p.size / 2 - canvas.height / 2)
+            };
+
+            // 카메라 위치 맵 경계 제한
+            camera.x = Math.max(0, Math.min(MAP_WIDTH - canvas.width, camera.x));
+            camera.y = Math.max(0, Math.min(MAP_HEIGHT - canvas.height, camera.y));
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // [타일 바닥 그리기]
+            const startTileX = Math.max(0, Math.floor(camera.x / TILE_SIZE));
+            const endTileX = Math.min(MAP_TILES_X, Math.ceil((camera.x + canvas.width) / TILE_SIZE));
+            const startTileY = Math.max(0, Math.floor(camera.y / TILE_SIZE));
+            const endTileY = Math.min(MAP_TILES_Y, Math.ceil((camera.y + canvas.height) / TILE_SIZE));
+
+            for (let ty = startTileY; ty < endTileY; ty++) {
+                for (let tx = startTileX; tx < endTileX; tx++) {
+                    const vx = tx * TILE_SIZE;
+                    const vy = ty * TILE_SIZE;
+                    
+                    // 기본 녹색 한량 잔디밭
+                    ctx.fillStyle = "#3b5323";
+                    ctx.fillRect(vx, vy, TILE_SIZE, TILE_SIZE);
+
+                    // 클래식 도트 느낌 격자 가이드 및 잡초 도트 디테일
+                    ctx.fillStyle = "#33461d";
+                    ctx.fillRect(vx + 4, vy + 4, 2, 2);
+                    ctx.fillRect(vx + 20, vy + 18, 2, 2);
+
+                    // 주막 구역 표시 (천막 밑부분)
+                    if (ty === 7 || ty === 8) {
+                        if (tx >= 18 && tx <= 22) {
+                            ctx.fillStyle = "#8b5a2b"; // 주막 마루 바닥 타일
+                            ctx.fillRect(vx, vy, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
+            }
+
+            // 주막 천막 건물 렌더링 (지붕과 벽면)
+            const n = gameState.npc;
+            ctx.fillStyle = "#f4d068"; // 노란색 주막 천막 지붕
+            ctx.fillRect(n.x - 64, n.y - 48, 160, 48);
+            ctx.fillStyle = "#d4af37";
+            ctx.fillRect(n.x - 64, n.y, 160, 8); // 지붕 그림자 선
+
+            // [NPC 왈숙이 렌더링]
+            drawPixelNPC(ctx, n.x, n.y);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "12px 'DungGeunMo'";
+            ctx.textAlign = "center";
+            ctx.fillText(n.name, n.x + 16, n.y - 12);
+
+            // [아이템 렌더링]
+            gameState.items.forEach(item => {
+                if (item.type === "acorn") {
+                    drawPixelAcorn(ctx, item.x, item.y);
+                    // 바닥 도토리 이름 텍스트
+                    ctx.fillStyle = "#cca262";
+                    ctx.font = "10px 'DungGeunMo'";
+                    ctx.fillText("도토리", item.x + 16, item.y + 30);
+                }
+            });
+
+            // [몬스터 렌더링]
+            gameState.monsters.forEach(m => {
+                if (m.type === 'squirrel') {
+                    drawPixelSquirrel(ctx, m.x, m.y, m.hurtTimer > 0);
+                } else if (m.type === 'rabbit') {
+                    drawPixelRabbit(ctx, m.x, m.y, m.hurtTimer > 0);
+                }
+
+                // 몬스터 이름 & 체력바 표시
+                ctx.fillStyle = "#ff6666";
+                ctx.font = "11px 'DungGeunMo'";
+                ctx.textAlign = "center";
+                ctx.fillText(m.name, m.x + 16, m.y - 14);
+
+                // 소형 체력바
+                const hpPercent = m.hp / m.maxHp;
+                ctx.fillStyle = "#222";
+                ctx.fillRect(m.x + 4, m.y - 10, 24, 3);
+                ctx.fillStyle = "#ff0000";
+                ctx.fillRect(m.x + 4, m.y - 10, 24 * hpPercent, 3);
+            });
+
+            // [마법 투사체 렌더링 (화염주)]
+            gameState.projectiles.forEach(proj => {
+                ctx.fillStyle = "#ff3300";
+                ctx.beginPath();
+                ctx.arc(proj.x + 8, proj.y + 8, 8, 0, Math.PI * 2);
+                ctx.fill();
+                // 불꽃 꼬리 효과
+                ctx.fillStyle = "#ff9900";
+                ctx.fillRect(proj.x + 4, proj.y + 4, 8, 8);
+            });
+
+            // [플레이어 캐릭터 렌더링]
+            drawPixelPlayer(ctx, p.x, p.y, p.dir, p.animFrame, p.isAttacking);
+
+            // 플레이어 닉네임 표시
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "12px 'DungGeunMo'";
+            ctx.textAlign = "center";
+            ctx.fillText("초보자", p.x + p.size / 2, p.y - 8);
+
+            // [이펙트 / 데미지 파티클 렌더링]
+            gameState.particles.forEach(pt => {
+                ctx.save();
+                ctx.globalAlpha = pt.alpha;
+                ctx.fillStyle = pt.color;
+                ctx.font = "bold 13px 'DungGeunMo'";
+                ctx.textAlign = "center";
+                ctx.fillText(pt.text, pt.x, pt.y);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        // --- 10. 메인 실행 루프 ---
+        function mainLoop() {
+            update();
+            render();
+            requestAnimationFrame(mainLoop);
+        }
+
+        // 실행 개시
+        window.onload = function() {
+            updateUI();
+            addLog("환상의 세계 <바람의 나라 : 픽셀 클래식>에 오신 것을 환영합니다.");
+            addLog("사냥터의 다람쥐를 목도로 내려쳐 도토리를 파밍해보세요.");
+            mainLoop();
+        };
+
+    </script>
+</body>
+</html>
+
